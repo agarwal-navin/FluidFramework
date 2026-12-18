@@ -428,65 +428,64 @@ export interface SharedObjectOptions<T extends object> {
 }
 
 /**
- * Utility to create a {@link @fluidframework/datastore-definitions#IChannelFactory} classes.
- * @remarks
- * Use {@link makeSharedObjectKind} instead unless exposing the factory is required for legacy API compatibility.
+ * A channel factory that uses the same kernel factory to create and load shared objects.
+ * @typeParam T - The API that the shared object exposes to the app.
  * @internal
  */
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-function makeChannelFactory<T extends object>(options: SharedObjectOptions<T>) {
-	class ChannelFactory implements IChannelFactory<T> {
-		/**
-		 * {@inheritDoc @fluidframework/datastore-definitions#IChannelFactory."type"}
-		 */
-		public static readonly Type = options.type;
+export class ChannelFactoryFromKernel<T extends object> implements IChannelFactory<T> {
+	/**
+	 * @param options - The channel attributes and kernel factory to use for this registration.
+	 */
+	public constructor(private readonly options: SharedObjectOptions<T>) {}
 
-		/**
-		 * {@inheritDoc @fluidframework/datastore-definitions#IChannelFactory.attributes}
-		 */
-		public static readonly Attributes: IChannelAttributes = options.attributes;
-
-		public get type(): string {
-			return ChannelFactory.Type;
-		}
-
-		public get attributes(): IChannelAttributes {
-			return ChannelFactory.Attributes;
-		}
-
-		public async load(
-			runtime: IFluidDataStoreRuntime,
-			id: string,
-			services: IChannelServices,
-			attributes: IChannelAttributes,
-		): Promise<T & IChannel> {
-			const shared = new SharedObjectFromKernel(
-				id,
-				runtime,
-				attributes,
-				options.factory,
-				options.telemetryContextPrefix,
-			);
-			await shared.load(services);
-			return shared as unknown as T & IChannel;
-		}
-
-		public create(runtime: IFluidDataStoreRuntime, id: string): T & IChannel {
-			const shared = new SharedObjectFromKernel(
-				id,
-				runtime,
-				ChannelFactory.Attributes,
-				options.factory,
-				options.telemetryContextPrefix,
-			);
-
-			shared.initializeLocal();
-
-			return shared as unknown as T & IChannel;
-		}
+	/**
+	 * {@inheritDoc @fluidframework/datastore-definitions#IChannelFactory."type"}
+	 */
+	public get type(): string {
+		return this.options.type;
 	}
 
-	return ChannelFactory;
+	/**
+	 * {@inheritDoc @fluidframework/datastore-definitions#IChannelFactory.attributes}
+	 */
+	public get attributes(): IChannelAttributes {
+		return this.options.attributes;
+	}
+
+	/**
+	 * {@inheritDoc @fluidframework/datastore-definitions#IChannelFactory.load}
+	 */
+	public async load(
+		runtime: IFluidDataStoreRuntime,
+		id: string,
+		services: IChannelServices,
+		attributes: IChannelAttributes,
+	): Promise<T & IChannel> {
+		const shared = new SharedObjectFromKernel(
+			id,
+			runtime,
+			attributes,
+			this.options.factory,
+			this.options.telemetryContextPrefix,
+		);
+		await shared.load(services);
+		return shared as unknown as T & IChannel;
+	}
+
+	/**
+	 * {@inheritDoc @fluidframework/datastore-definitions#IChannelFactory.create}
+	 */
+	public create(runtime: IFluidDataStoreRuntime, id: string): T & IChannel {
+		const shared = new SharedObjectFromKernel(
+			id,
+			runtime,
+			this.attributes,
+			this.options.factory,
+			this.options.telemetryContextPrefix,
+		);
+		shared.initializeLocal();
+		return shared as unknown as T & IChannel;
+	}
 }
 
 /**
@@ -499,5 +498,13 @@ function makeChannelFactory<T extends object>(options: SharedObjectOptions<T>) {
 export function makeSharedObjectKind<T extends object>(
 	options: SharedObjectOptions<T>,
 ): ISharedObjectKind<T> & SharedObjectKindAlpha<T> {
-	return createSharedObjectKindAlpha<T>(makeChannelFactory(options));
+	class ChannelFactory extends ChannelFactoryFromKernel<T> {
+		public static readonly Type = options.type;
+		public static readonly Attributes = options.attributes;
+
+		public constructor() {
+			super(options);
+		}
+	}
+	return createSharedObjectKindAlpha<T>(ChannelFactory);
 }

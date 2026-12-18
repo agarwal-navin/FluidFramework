@@ -8,6 +8,7 @@ export { FluidSerializer, type IFluidSerializer } from "./serializer.js";
 export {
 	SharedObject,
 	SharedObjectCore,
+	type ChannelFactorySource,
 	type ISharedObjectKind,
 	type SharedObjectKind,
 	type SharedObjectKindAlpha,
@@ -26,6 +27,7 @@ export {
 } from "./utils.js";
 export { ValueType } from "./valueType.js";
 export {
+	ChannelFactoryFromKernel,
 	type SharedKernel,
 	thisWrap,
 	type KernelArgs,

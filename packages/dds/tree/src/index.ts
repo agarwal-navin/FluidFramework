@@ -370,6 +370,7 @@ export {
 export {
 	SharedTree,
 	SharedTreeAlpha,
+	SharedTreeFactory,
 	configuredSharedTree,
 	configuredSharedTreeAlpha,
 	configuredSharedTreeBeta,

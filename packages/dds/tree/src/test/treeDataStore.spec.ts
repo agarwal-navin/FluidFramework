@@ -7,9 +7,17 @@ import { strict as assert } from "node:assert";
 
 import type { IFluidLoadable } from "@fluidframework/core-interfaces";
 import { startEphemeralService } from "@fluidframework/local-driver/internal";
-import { defineDataStore } from "@fluidframework/shared-object-base/internal";
+import {
+	createSharedObjectKindAlpha,
+	defineDataStore,
+} from "@fluidframework/shared-object-base/internal";
 
-import { SchematizingSimpleTreeView, Tree } from "../shared-tree/index.js";
+import { ComparisonForest } from "../feature-libraries/index.js";
+import {
+	ForestTypeExpensiveDebug,
+	SchematizingSimpleTreeView,
+	Tree,
+} from "../shared-tree/index.js";
 import {
 	SchemaFactory,
 	SchemaFactoryAlpha,
@@ -17,10 +25,39 @@ import {
 	type ITree,
 } from "../simple-tree/index.js";
 import { instantiateTreeFirstTime, defineTreeDataStore } from "../treeDataStore.js";
-import { SharedTree, SharedTreeAlpha } from "../treeFactory.js";
+import { SharedTree, SharedTreeAlpha, SharedTreeFactory } from "../treeFactory.js";
 
 describe("treeDataStore", () => {
 	// See also examples/utils/import-testing/src/test/apiExamples.spec.ts for examples which are more public facing and have imports not allowed in this package.
+
+	it("creates and reopens a tree with a kind built from a configured factory", async () => {
+		const appTree = createSharedObjectKindAlpha(
+			new SharedTreeFactory({ forest: ForestTypeExpensiveDebug }),
+		);
+		const store = defineTreeDataStore({
+			type: "configured-tree",
+			registry: [appTree],
+			key: appTree,
+			config: new TreeViewConfiguration({ schema: SchemaFactory.number }),
+			initializer: () => 1,
+		});
+
+		const service = startEphemeralService();
+		try {
+			const created = await service.defaultClient.createAttachedContainer(store);
+			const loaded = await service.defaultClient.loadContainer(created.id, store);
+			for (const view of [created.data, loaded.data]) {
+				assert(view instanceof SchematizingSimpleTreeView);
+				assert(view.checkout.forest instanceof ComparisonForest);
+			}
+			assert.equal(loaded.data.root, 1);
+			loaded.data.root = 2;
+			await service.synchronize();
+			assert.equal(created.data.root, 2);
+		} finally {
+			await service.close();
+		}
+	});
 
 	it("detached example", async () => {
 		const myFactory = defineTreeDataStore({
@@ -123,8 +160,8 @@ describe("treeDataStore", () => {
 				return (type) => module.SharedTreeAlpha;
 			},
 			instantiateFirstTime: async (creator) => {
-				const { SharedTreeAlpha: SharedTreeFactory } = await import("../treeFactory.js");
-				return creator.createSharedObject(SharedTreeFactory);
+				const { SharedTreeAlpha: treeKind } = await import("../treeFactory.js");
+				return creator.createSharedObject(treeKind);
 			},
 			view: async (tree) => tree,
 		});

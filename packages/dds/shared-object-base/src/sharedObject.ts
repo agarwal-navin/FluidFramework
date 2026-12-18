@@ -1003,47 +1003,52 @@ export interface SharedObjectKindAlpha<out TSharedObject = unknown>
 		SharedObjectKey<TSharedObject> {}
 
 /**
- * Utility for creating ISharedObjectKind instances.
- * @remarks
- * This takes in a class which implements IChannelFactory,
- * and uses it to return a a single value which is intended to be used as the API entry point for the corresponding shared object type.
- * The returned value implements {@link ISharedObjectKind} for use in the encapsulated API, as well as the type erased {@link SharedObjectKind} used by the declarative API.
- * See {@link @fluidframework/fluid-static#ContainerSchema} for how this is used in the declarative API.
+ * A channel factory instance or a factory class with a default constructor.
+ * @internal
+ */
+export type ChannelFactorySource<T> =
+	| IChannelFactory<T>
+	| ((new () => IChannelFactory<T>) & { readonly Type: string });
+
+/**
+ * Creates a shared object kind for a channel factory.
+ * @param factory - A factory instance to reuse, or a class to instantiate when the runtime requests a factory.
+ * @returns A kind you can register in a {@link @fluidframework/fluid-static#ContainerSchema}.
  * @internal
  */
 export function createSharedObjectKind<TSharedObject>(
-	factory: (new () => IChannelFactory<TSharedObject>) & { readonly Type: string },
+	factory: ChannelFactorySource<TSharedObject>,
 ): ISharedObjectKind<TSharedObject> & SharedObjectKind<TSharedObject> {
 	return createSharedObjectKindAlpha(factory);
 }
 
 /**
- * Utility for creating ISharedObjectKind instances.
+ * Creates a shared object kind that also serves as a registry key.
  * @remarks
- * This takes in a class which implements IChannelFactory,
- * and uses it to return a single value which is intended to be used as the API entry point for the corresponding shared object type.
- * The returned value implements {@link ISharedObjectKind} for use in the encapsulated API, as well as the type erased {@link SharedObjectKind} used by the declarative API.
- * See {@link @fluidframework/fluid-static#ContainerSchema} for how this is used in the declarative API.
+ * Register the returned kind and use that same kind to create shared objects in the data store.
+ * @param factory - A factory instance to reuse, or a class to instantiate when the runtime requests a factory.
+ * @returns A kind that identifies channels by the factory's type.
  * @internal
  */
 export function createSharedObjectKindAlpha<TSharedObject>(
-	factory: (new () => IChannelFactory<TSharedObject>) & { readonly Type: string },
+	factory: ChannelFactorySource<TSharedObject>,
 ): ISharedObjectKind<TSharedObject> & SharedObjectKindAlpha<TSharedObject> {
+	const type = typeof factory === "function" ? factory.Type : factory.type;
 	const result: ISharedObjectKind<TSharedObject> &
 		Omit<SharedObjectKindAlpha<TSharedObject>, "brand"> = {
 		getFactory(): IChannelFactory<TSharedObject> {
-			return new factory();
+			return typeof factory === "function" ? new factory() : factory;
 		},
 
 		create(runtime: IFluidDataStoreRuntime, id?: string): TSharedObject {
-			return runtime.createChannel(id, factory.Type) as TSharedObject;
+			return runtime.createChannel(id, type) as TSharedObject;
 		},
 
 		is(value: IFluidLoadable): value is IFluidLoadable & TSharedObject {
-			return isChannel(value) && value.attributes.type === factory.Type;
+			return isChannel(value) && value.attributes.type === type;
 		},
 
-		type: factory.Type,
+		type,
 
 		adapt: (value: SharedObjectKindAlpha): SharedObjectKindAlpha<TSharedObject> => {
 			if (value === resultFinal) {

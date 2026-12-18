@@ -7,10 +7,35 @@ import { strict as assert } from "node:assert";
 
 import { validateUsageError } from "@fluidframework/test-runtime-utils/internal";
 
-import { configuredSharedTreeAlpha, SharedTreeAlpha } from "../treeFactory.js";
+import { ComparisonForest } from "../feature-libraries/index.js";
+import { ForestTypeExpensiveDebug } from "../shared-tree/index.js";
+import {
+	configuredSharedTreeAlpha,
+	SharedTreeAlpha,
+	SharedTreeFactory,
+} from "../treeFactory.js";
 import type { requireAssignableTo } from "../util/index.js";
 
+import { SummarizeType, TestTreeProvider } from "./utils.js";
+
 describe("treeFactory", () => {
+	it("uses the registered factory's forest when creating and loading a tree", async () => {
+		const factory = new SharedTreeFactory({ forest: ForestTypeExpensiveDebug });
+		const provider = await TestTreeProvider.create(0, SummarizeType.disabled, factory);
+		try {
+			const created = await provider.createTree();
+			const loaded = await provider.createTree();
+			assert(created.kernel.checkout.forest instanceof ComparisonForest);
+			assert(loaded.kernel.checkout.forest instanceof ComparisonForest);
+		} finally {
+			try {
+				provider.reset();
+			} finally {
+				provider.driver.dispose?.();
+			}
+		}
+	});
+
 	describe("configuredSharedTreeAlpha", () => {
 		for (const [name, options] of [
 			["default", {}],

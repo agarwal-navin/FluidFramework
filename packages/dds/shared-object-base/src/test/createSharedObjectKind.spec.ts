@@ -47,6 +47,8 @@ class SharedFooFactory implements IChannelFactory<IFoo> {
 		type: SharedFooFactory.Type,
 		snapshotFormatVersion: "0.1",
 	};
+	public constructor(private readonly value = "bar") {}
+
 	async load(
 		runtime: IFluidDataStoreRuntime,
 		id: string,
@@ -58,7 +60,7 @@ class SharedFooFactory implements IChannelFactory<IFoo> {
 	create(runtime: IFluidDataStoreRuntime, id: string): IFoo & IChannel {
 		// eslint-disable-next-line @typescript-eslint/consistent-type-assertions
 		return {
-			foo: "bar",
+			foo: this.value,
 			attributes: this.attributes,
 			id,
 			minVersionForCollab: (runtime as FluidDataStoreRuntime).minVersionForCollab,
@@ -70,6 +72,15 @@ class SharedFooFactory implements IChannelFactory<IFoo> {
 
 describe("createSharedObjectKind's return type", () => {
 	const SharedFoo = createSharedObjectKind<IFoo>(SharedFooFactory);
+
+	it("uses the supplied factory instance when creating a channel through the registry", () => {
+		const factory = new SharedFooFactory("configured");
+		const kind = createSharedObjectKind(factory);
+		const runtime = new MockFluidDataStoreRuntime({ registry: [kind.getFactory()] });
+
+		assert.equal(kind.getFactory(), factory);
+		assert.equal(kind.create(runtime).foo, "configured");
+	});
 
 	it("delegates to runtime.createChannel on creation", () => {
 		const createChannelCalls: [id: string | undefined, type: string][] = [];

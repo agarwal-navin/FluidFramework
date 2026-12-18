@@ -6,6 +6,7 @@
 import type { IChannelStorageService } from "@fluidframework/datastore-definitions/internal";
 import type { SharedObjectKind } from "@fluidframework/shared-object-base";
 import {
+	ChannelFactoryFromKernel,
 	type ISharedObject,
 	type ISharedObjectKind,
 	makeSharedObjectKind,
@@ -104,6 +105,42 @@ function treeKernelFactory(
 			return { kernel: k, view: k.view };
 		},
 	};
+}
+
+/**
+ * A channel factory that uses the supplied SharedTree options for both creation and loading.
+ * @remarks
+ * Register the factory directly in a data store that accepts channel factories.
+ * For an API that accepts shared object kinds instead, wrap the factory with
+ * {@link @fluidframework/shared-object-base#createSharedObjectKindAlpha} and register the returned kind.
+ * Neither form initializes tree content or opens a schema-aware view.
+ *
+ * @example
+ * ```typescript
+ * import { TreeDataObjectFactory } from "@fluidframework/aqueduct/legacy";
+ * import { createSharedObjectKindAlpha } from "@fluidframework/shared-object-base/internal";
+ * import { SharedTreeFactory } from "@fluidframework/tree/internal";
+ *
+ * const factory = new SharedTreeFactory({ retainHistory: true });
+ * // In an Aqueduct app, MyTreeDataObject extends TreeDataObject.
+ * const store = new TreeDataObjectFactory({
+ * 	type: "my-tree", ctor: MyTreeDataObject, sharedObjects: [factory],
+ * });
+ *
+ * // In a kind-based app, supply the kind in the container schema instead.
+ * const AppTree = createSharedObjectKindAlpha(factory);
+ * const containerSchema = { initialObjects: { tree: AppTree } };
+ * ```
+ * @internal
+ */
+export class SharedTreeFactory extends ChannelFactoryFromKernel<ITree> {
+	/**
+	 * @param options - Options for each tree this factory creates or loads on this client.
+	 * Omit them to use the SharedTree defaults.
+	 */
+	public constructor(options: SharedTreeOptions = {}) {
+		super(sharedTreeFactoryOptions(resolveOptions(options)));
+	}
 }
 
 /**
@@ -208,14 +245,22 @@ export function configuredSharedTree(
 export function configuredSharedTreeInternal(
 	options: SharedTreeOptionsInternal,
 ): ISharedObjectKind<ITree> & SharedObjectKindAlpha<ITree> {
-	const sharedObjectOptions: SharedObjectOptions<ITree> = {
+	return makeSharedObjectKind(sharedTreeFactoryOptions(options));
+}
+
+/**
+ * @param options - Resolved options for the SharedTree kernel.
+ * @returns The channel metadata and kernel factory shared by both registration paths.
+ */
+function sharedTreeFactoryOptions(
+	options: SharedTreeOptionsInternal,
+): SharedObjectOptions<ITree> {
+	return {
 		type: SharedTreeFactoryType,
 		attributes: SharedTreeAttributes,
 		telemetryContextPrefix: "fluid_sharedTree_",
 		factory: treeKernelFactory(options),
 	};
-
-	return makeSharedObjectKind<ITree>(sharedObjectOptions);
 }
 
 export function resolveOptions(options: SharedTreeOptions): SharedTreeOptionsInternal {
